@@ -679,7 +679,7 @@ dd {
 }
 .faults {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 12px;
   padding: 0 22px 22px;
 }
@@ -1517,4 +1517,125 @@ footer {
 
 #pipeline-graph-title {
   scroll-margin-top: 24px;
+}
+
+/* Counterfactual: what a naive pipeline would have done */
+.safeguards {
+  margin-bottom: 20px;
+}
+.safeguard-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.safeguard-stats > div {
+  padding: 16px 22px;
+  border-right: 1px solid var(--border);
+}
+.safeguard-stats > div:last-child {
+  border-right: 0;
+}
+.safeguard-stats dt {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.safeguard-stats dd {
+  margin: 0;
+}
+.safeguard-stats strong {
+  display: block;
+  font-size: 28px;
+  font-weight: 550;
+  letter-spacing: -0.05em;
+  margin: 2px 0;
+}
+.safeguard-stats .prevented strong {
+  color: var(--green);
+}
+.safeguard-stats small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.incidents {
+  list-style: none;
+  margin: 0;
+  padding: 8px 22px 22px;
+  display: grid;
+  gap: 12px;
+}
+.incident {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 14px 16px;
+  background: #fcfdfb;
+}
+.incident-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+.incident-heading strong {
+  font-size: 14px;
+}
+.safeguard-tag {
+  margin-left: auto;
+  font-size: 11px;
+  border-radius: 4px;
+  padding: 3px 7px;
+  background: #e6f2e8;
+  color: #275a39;
+}
+.incident-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.incident-compare p {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.incident-compare span {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-bottom: 3px;
+}
+.incident-compare .naive {
+  background: #fff1ea;
+  color: #6e2c12;
+}
+.incident-compare .actual {
+  background: #eef5e8;
+  color: #1f4a32;
+}
+.safeguards-empty {
+  padding: 22px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 800px) {
+  .safeguard-stats,
+  .incident-compare {
+    grid-template-columns: 1fr;
+  }
+  .safeguard-stats > div {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .safeguard-stats > div:last-child {
+    border-bottom: 0;
+  }
+  .safeguard-tag {
+    margin-left: 0;
+  }
 }

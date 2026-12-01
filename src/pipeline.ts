@@ -1,4 +1,4 @@
-import type { Event, Job } from "./model";
+import { type Event, type Job, isRejected } from "./model";
 
 export type PipelineStage = "validation" | "render" | "delivery";
 export type NodeState =
@@ -27,11 +27,13 @@ export function pipelineState(job: Job): Record<PipelineStage, NodeState> {
     case "delivered":
       return { validation: "passed", render: "passed", delivery: "passed" };
     case "dead":
-      return { validation: "passed", render: "failed", delivery: "blocked" };
+      return isRejected(job)
+        ? { validation: "failed", render: "blocked", delivery: "blocked" }
+        : { validation: "passed", render: "failed", delivery: "blocked" };
   }
 }
 export function currentPipelineStage(job: Job): PipelineStage {
-  return job.stage === "queued"
+  return job.stage === "queued" || isRejected(job)
     ? "validation"
     : ["rendered", "delivered"].includes(job.stage)
       ? "delivery"
@@ -43,14 +45,15 @@ export function nodeLabel(state: NodeState, attempts: number) {
     active: "In progress",
     retrying: `Retrying · ${attempts}/3`,
     passed: "Passed",
-    failed: "Failed · 3/3",
+    // Retryable failures exhaust three attempts; a validation rejection never retries.
+    failed: attempts > 0 ? "Failed · 3/3" : "Rejected · invalid data",
     blocked: "Blocked",
   }[state];
 }
 export function stageEvents(events: Event[], stage: PipelineStage) {
   // Both adapters emit these checkpoint messages. Unknown messages stay in the full invoice timeline.
   const pattern = {
-    validation: /accepted|validated|duplicate event ignored/i,
+    validation: /accepted|validated|validation failed|duplicate event ignored/i,
     render: /render|pdf|worker|retries exhausted|manual replay/i,
     delivery: /^delivered/i,
   }[stage];

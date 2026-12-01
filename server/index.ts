@@ -2,7 +2,13 @@ import Fastify from "fastify";
 import pg from "pg";
 import amqp from "amqplib";
 import { readFile } from "node:fs/promises";
-import { type Fault } from "../src/model.js";
+import {
+  type Fault,
+  correctionMessage,
+  faultIds,
+  rejectionMessage,
+  replayRefusal,
+} from "../src/model.js";
 const app = Fastify({ logger: true });
 let shuttingDown = false;
 let brokerReady = false;
@@ -139,13 +145,36 @@ app.post<{ Body: { count: number; key: string } }>(
           .rows[0].fault;
         for (let i = 0; i < count; i++) {
           const id = `INV-${crypto.randomUUID().slice(0, 8)}`;
+          const jobFault = i === 0 ? fault : "none";
+          const amount = 12500 + i * 750;
+          if (jobFault === "poison") {
+            // Bad data is non-retryable: reject this one invoice at intake and
+            // dead-letter it, without failing the rest of the batch.
+            await c.query(
+              "INSERT INTO jobs(id,customer,amount,fault,stage) VALUES($1,$2,$3,'poison','dead')",
+              [
+                id,
+                ["Northstar Studio", "Acme Supply", "Juniper Works"][i % 3],
+                -amount,
+              ],
+            );
+            await c.query("INSERT INTO events(job_id,message) VALUES($1,$2)", [
+              id,
+              rejectionMessage,
+            ]);
+            await c.query(
+              "INSERT INTO outbox(queue,payload) VALUES('dead',$1)",
+              [JSON.stringify({ id, reason: "invalid_amount" })],
+            );
+            continue;
+          }
           await c.query(
             "INSERT INTO jobs(id,customer,amount,fault) VALUES($1,$2,$3,$4)",
             [
               id,
               ["Northstar Studio", "Acme Supply", "Juniper Works"][i % 3],
-              12500 + i * 750,
-              i === 0 ? fault : "none",
+              amount,
+              jobFault,
             ],
           );
           await c.query(
@@ -174,7 +203,7 @@ app.post<{ Body: { count: number; key: string } }>(
   },
 );
 app.post<{ Body: { fault: Fault } }>("/api/fault", async (req, reply) => {
-  if (!["none", "duplicate", "outage", "crash"].includes(req.body?.fault))
+  if (!faultIds.includes(req.body?.fault))
     return reply.code(400).send({ message: "Unknown fault" });
   await db.query("UPDATE settings SET fault=$1 WHERE id=1", [req.body.fault]);
   return { ok: true };
@@ -186,19 +215,60 @@ app.post<{ Params: { id: string } }>(
     try {
       await c.query("BEGIN");
       const r = await c.query(
-        "UPDATE jobs SET stage='validated',fault='none',attempts=0 WHERE id=$1 AND stage='dead' RETURNING id",
+        "UPDATE jobs SET stage='validated',fault='none',attempts=0 WHERE id=$1 AND stage='dead' AND fault<>'poison' RETURNING id",
         [req.params.id],
       );
       if (!r.rowCount) {
+        const rejected = await c.query(
+          "SELECT 1 FROM jobs WHERE id=$1 AND stage='dead' AND fault='poison'",
+          [req.params.id],
+        );
         await c.query("ROLLBACK");
-        return reply
-          .code(409)
-          .send({ message: "Only dead-lettered jobs may be replayed" });
+        return reply.code(409).send({
+          message: rejected.rowCount
+            ? replayRefusal
+            : "Only dead-lettered jobs may be replayed",
+        });
       }
       await c.query(
         "INSERT INTO events(job_id,message) VALUES($1,'Manual replay · renderer recovered')",
         [req.params.id],
       );
+      await c.query("INSERT INTO outbox(queue,payload) VALUES('render',$1)", [
+        JSON.stringify({ id: req.params.id }),
+      ]);
+      await c.query("COMMIT");
+      return { ok: true };
+    } catch (e) {
+      await c.query("ROLLBACK");
+      throw e;
+    } finally {
+      c.release();
+    }
+  },
+);
+// Correct a rejected invoice's data (the demo's fix: restore the positive amount),
+// then re-enter the pipeline under the same ID through the outbox.
+app.post<{ Params: { id: string } }>(
+  "/api/jobs/:id/correct",
+  async (req, reply) => {
+    const c = await db.connect();
+    try {
+      await c.query("BEGIN");
+      const r = await c.query(
+        "UPDATE jobs SET amount=abs(amount),stage='validated',fault='none',attempts=0 WHERE id=$1 AND stage='dead' AND fault='poison' RETURNING id",
+        [req.params.id],
+      );
+      if (!r.rowCount) {
+        await c.query("ROLLBACK");
+        return reply.code(409).send({
+          message: "Only invoices rejected by validation can be corrected",
+        });
+      }
+      await c.query("INSERT INTO events(job_id,message) VALUES($1,$2)", [
+        req.params.id,
+        correctionMessage,
+      ]);
       await c.query("INSERT INTO outbox(queue,payload) VALUES('render',$1)", [
         JSON.stringify({ id: req.params.id }),
       ]);

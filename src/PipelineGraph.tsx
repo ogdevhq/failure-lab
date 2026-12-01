@@ -1,5 +1,5 @@
 import { useState, type RefObject } from "react";
-import type { Job, Snapshot } from "./model";
+import { type Job, type Snapshot, isRejected } from "./model";
 import { invoiceEvents } from "./evidence";
 import {
   currentPipelineStage,
@@ -191,9 +191,13 @@ export function PipelineGraph({
           </div>
           <p className="stage-explanation">
             {state === "blocked"
-              ? "Delivery is blocked until the PDF stage recovers. Inspect this invoice to replay it."
+              ? isRejected(selected)
+                ? "Blocked: this invoice never passed validation. Inspect it to correct the amount and replay."
+                : "Delivery is blocked until the PDF stage recovers. Inspect this invoice to replay it."
               : state === "failed"
-                ? "Renderer retries are exhausted. The invoice is parked for manual replay; healthy lanes continue."
+                ? isRejected(selected)
+                  ? "Validation rejected invalid data. Retrying cannot fix bad data, so it skipped retries and went straight to the dead-letter queue; healthy lanes continue."
+                  : "Renderer retries are exhausted. The invoice is parked for manual replay; healthy lanes continue."
                 : state === "waiting"
                   ? "This stage is waiting for the preceding checkpoint."
                   : state === "active" || state === "retrying"

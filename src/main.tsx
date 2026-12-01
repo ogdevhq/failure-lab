@@ -1,14 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { adapter, isLive } from "./adapter";
-import { type Snapshot, type Fault } from "./model";
+import { type Snapshot, type Fault, isRejected } from "./model";
 import {
   evidenceReport,
   explainJob,
   invoiceEvents,
-  stageLabels,
+  jobStatusLabel,
 } from "./evidence";
 import { PipelineGraph } from "./PipelineGraph";
+import { SafeguardPanel } from "./SafeguardPanel";
 import "./style.css";
 
 const faults: { id: Fault; title: string; description: string }[] = [
@@ -31,6 +32,11 @@ const faults: { id: Fault; title: string; description: string }[] = [
     id: "crash",
     title: "Worker crash",
     description: "Stop after PDF output, before acknowledgment.",
+  },
+  {
+    id: "poison",
+    title: "Poison invoice",
+    description: "Bad data. Rejected once, never retried.",
   },
 ];
 const money = (amount: number) =>
@@ -283,8 +289,9 @@ function App() {
                 <h2>Recover deliberately</h2>
                 <p>
                   Stage checkpoints prevent duplicate delivery records. Three
-                  renderer failures park a job for manual replay. Healthy
-                  invoices continue independently.
+                  renderer failures park a job for manual replay. Invalid data
+                  is rejected with no retries until an operator corrects it.
+                  Healthy invoices continue independently.
                 </p>
                 <span className="technology">
                   Bounded retries / Idempotency
@@ -557,7 +564,7 @@ function App() {
                 ["Accepted", s.jobs.length, "Total invoices"],
                 ["In flight", active, "Awaiting next checkpoint"],
                 ["Delivered", completed, "Recorded outcomes"],
-                ["Needs replay", dead, "Exhausted renderer retries"],
+                ["Needs replay", dead, "Parked in the dead-letter queue"],
               ].map(([label, value, detail]) => (
                 <div
                   className={
@@ -572,6 +579,7 @@ function App() {
                 </div>
               ))}
             </section>
+            <SafeguardPanel snapshot={s} onInspect={inspect} />
             <div className="workbench">
               <section className="panel jobs" aria-labelledby="invoices-title">
                 <div className="panel-heading">
@@ -632,8 +640,11 @@ function App() {
                           <td>{money(job.amount)}</td>
                           <td>
                             <span className={"badge " + job.stage}>
-                              {stageLabels[job.stage]}
+                              {jobStatusLabel(job)}
                             </span>
+                            {isRejected(job) && (
+                              <small>Invalid amount · not retried</small>
+                            )}
                             {job.attempts > 0 && (
                               <small>
                                 {job.attempts} failed attempt
@@ -683,7 +694,7 @@ function App() {
                   </div>
                   {selected && (
                     <span className="count-label">
-                      {stageLabels[selected.stage]}
+                      {jobStatusLabel(selected)}
                     </span>
                   )}
                 </div>
@@ -710,10 +721,16 @@ function App() {
                               (challengeIds.includes(selected.id) && !isolated)
                             }
                             onClick={() =>
-                              action(() => adapter.replay(selected.id))
+                              action(() =>
+                                isRejected(selected)
+                                  ? adapter.correct(selected.id)
+                                  : adapter.replay(selected.id),
+                              )
                             }
                           >
-                            Replay this invoice
+                            {isRejected(selected)
+                              ? "Correct amount & replay"
+                              : "Replay this invoice"}
                           </button>
                         )}
                         {["rendered", "delivered"].includes(selected.stage) && (

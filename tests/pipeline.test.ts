@@ -1,7 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Job } from "../src/model";
-import { pipelineState, stageEvents } from "../src/pipeline";
+import {
+  currentPipelineStage,
+  nodeLabel,
+  pipelineState,
+  stageEvents,
+} from "../src/pipeline";
 import { Simulation } from "../src/adapter";
 
 test("pipeline checkpoints distinguish active, failed, blocked, and recovered stages", () => {
@@ -86,4 +91,24 @@ test("paced snapshots do not accelerate when controls read state repeatedly", as
   await simulation.reset();
   await simulation.submit(1, "paced");
   assert.equal((await simulation.snapshot()).jobs[0].stage, "queued");
+});
+
+test("a rejected invoice fails at validation and blocks later stages", () => {
+  const job: Job = {
+    id: "bad",
+    customer: "Synthetic",
+    amount: -100,
+    stage: "dead",
+    attempts: 0,
+    fault: "poison",
+    created_at: "2026-01-01T00:00:00Z",
+  };
+  assert.deepEqual(pipelineState(job), {
+    validation: "failed",
+    render: "blocked",
+    delivery: "blocked",
+  });
+  assert.equal(currentPipelineStage(job), "validation");
+  assert.equal(nodeLabel("failed", 0), "Rejected · invalid data");
+  assert.equal(nodeLabel("failed", 3), "Failed · 3/3");
 });

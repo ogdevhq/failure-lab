@@ -1,4 +1,4 @@
-import type { Job, Snapshot, Stage } from "./model";
+import { type Job, type Snapshot, type Stage, isRejected } from "./model";
 
 export const stageLabels: Record<Stage, string> = {
   queued: "Queued",
@@ -7,12 +7,18 @@ export const stageLabels: Record<Stage, string> = {
   delivered: "Delivered",
   dead: "Needs replay",
 };
+/** Status shown for one invoice: rejected (bad data) differs from retries exhausted. */
+export function jobStatusLabel(job: Job) {
+  return isRejected(job) ? "Rejected" : stageLabels[job.stage];
+}
 export function invoiceEvents(snapshot: Snapshot, id: string) {
   return snapshot.events
     .filter((event) => event.job_id === id)
     .sort((a, b) => a.id - b.id);
 }
 export function explainJob(job: Job) {
+  if (isRejected(job))
+    return "Validation rejected this invoice: the amount must be positive. Retrying cannot fix bad data, so it went straight to the dead-letter queue with zero retries. Correct the amount to send the same invoice ID through the pipeline.";
   switch (job.stage) {
     case "dead":
       return "Three renderer attempts failed. This invoice is parked for manual replay; other invoices can continue. Replay clears the injected fault and keeps the same invoice ID.";
