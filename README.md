@@ -11,7 +11,8 @@
 3. Select a healthy invoice ID to compare its chronological timeline with the failed invoice. **Export evidence** downloads that invoice and its available events as JSON.
 4. **Replay challenge invoice**, then verify all four are delivered. Open the PDF and inspect the replay event under the same invoice ID.
 5. Expand **Custom experiment** to try duplicate events, a worker crash, or a **poison invoice**: bad data that validation rejects with zero retries. Plain replay is refused until you **Correct amount & replay**.
-6. **Without these safeguards** reads the run's events and shows, for each failure, what a naive pipeline would have done instead: duplicate deliveries, endless retries, or a negative invoice sent to a customer. **Under the hood** explains the backend guarantees and limitations.
+6. After a run, use **Rewind** under the execution pipeline to step back through recorded checkpoints and watch the batch evolve. Rewinding changes only that view; processing and replay stay live.
+7. **Without these safeguards** reads the run's events and shows, for each failure, what a naive pipeline would have done instead: duplicate deliveries, endless retries, or a negative invoice sent to a customer. **Under the hood** explains the backend guarantees and limitations.
 
 The public demo is a deterministic, in-memory browser simulation. It uses sample PDFs and simulated timing. Refreshing clears its state. It makes no backend calls and does not measure real throughput. Compose runs the actual queue, database and renderer. All invoices are synthetic; delivery is an internal record, never an email or financial transaction.
 
