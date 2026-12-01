@@ -2,7 +2,7 @@
 
 **One failed invoice. Not a failed batch.** A hands-on reliability workbench: break an invoice pipeline, inspect the evidence, and recover an exhausted job without replaying healthy invoices.
 
-[Browser demo](https://harvestmoonpete.github.io/failure-lab/) · TypeScript / Node.js · Python · PostgreSQL · RabbitMQ
+[Browser demo](https://ogdevhq.github.io/failure-lab/) · TypeScript / Node.js · Python · PostgreSQL · RabbitMQ
 
 ## Try the story
 

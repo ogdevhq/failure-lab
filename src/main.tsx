@@ -202,7 +202,7 @@ function App() {
           >
             Under the hood
           </button>
-          <a href="https://github.com/harvestmoonpete/failure-lab">Source ↗</a>
+          <a href="https://github.com/ogdevhq/failure-lab">Source ↗</a>
         </nav>
       </header>
       <main id="workspace">
@@ -317,7 +317,7 @@ function App() {
                   submissions, retry exhaustion, replay, real PDFs, worker
                   crashes, and broker restart/recreation before deployment.
                 </p>
-                <a href="https://github.com/harvestmoonpete/failure-lab#run-locally">
+                <a href="https://github.com/ogdevhq/failure-lab#run-locally">
                   Setup, tests & tradeoffs ↗
                 </a>
               </article>
@@ -801,7 +801,7 @@ function App() {
             Failure Lab{" "}
             <span className="muted">/ Built to explain failure.</span>
           </span>
-          <a href="https://github.com/harvestmoonpete/failure-lab">
+          <a href="https://github.com/ogdevhq/failure-lab">
             Explore the implementation ↗
           </a>
         </footer>
