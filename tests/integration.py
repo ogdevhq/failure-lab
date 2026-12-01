@@ -61,6 +61,49 @@ print(
     "PASS: all four scenarios, batch idempotency, partial progress, replay, one delivery per job, PDF validity"
 )
 
+# Poison invoice: bad data is rejected at intake with zero retries; the rest of
+# the batch is delivered; replay is refused until the data is corrected.
+call("/fault", {"fault": "poison"})
+call("/batches", {"count": 3, "key": "poison"})
+s = settle()
+poison = [j for j in s["jobs"] if j["fault"] == "poison"]
+assert len(poison) == 1, poison
+bad = poison[0]
+assert bad["stage"] == "dead" and bad["attempts"] == 0 and bad["amount"] < 0, bad
+assert len(s["jobs"]) == 15
+assert sum(j["stage"] == "delivered" for j in s["jobs"]) == 14
+bad_events = [e["message"] for e in s["events"] if e["job_id"] == bad["id"]]
+assert any(m.startswith("Validation failed") for m in bad_events), bad_events
+assert not any("Renderer" in m or "PDF" in m for m in bad_events), bad_events
+try:
+    call("/jobs/" + bad["id"] + "/replay", {})
+except urllib.error.HTTPError as e:
+    assert e.code == 409
+    assert "correct it first" in json.load(e)["message"]
+else:
+    raise AssertionError("Replaying an uncorrected poison invoice must fail")
+try:
+    call("/jobs/" + s["jobs"][0]["id"] + "/correct", {})
+except urllib.error.HTTPError as e:
+    assert e.code == 409
+else:
+    raise AssertionError("Correcting a healthy invoice must fail")
+call("/jobs/" + bad["id"] + "/correct", {})
+s = settle()
+fixed = next(j for j in s["jobs"] if j["id"] == bad["id"])
+assert fixed["stage"] == "delivered" and fixed["amount"] == -bad["amount"], fixed
+assert (
+    sum(
+        e["job_id"] == bad["id"] and e["message"].startswith("Delivered")
+        for e in s["events"]
+    )
+    == 1
+)
+with urllib.request.urlopen(BASE + "/jobs/" + bad["id"] + "/pdf") as r:
+    assert r.read().startswith(b"%PDF")
+call("/fault", {"fault": "none"})
+print("PASS: poison invoice rejected without retries, replay refused, correction delivers once")
+
 for bad in [0, 21, 1.5]:
     try:
         call("/batches", {"count": bad, "key": "bad"})

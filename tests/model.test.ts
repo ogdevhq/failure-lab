@@ -62,3 +62,34 @@ test("duplicate fault records suppression and only one delivered checkpoint", as
     s.events.some((e) => e.message.startsWith("Duplicate event ignored")),
   );
 });
+test("poison invoice is rejected without retries while the batch continues", async () => {
+  const a = new Simulation();
+  await a.fault("poison");
+  await a.submit(3, "poison");
+  for (let i = 0; i < 5; i++) await a.snapshot();
+  let s = await a.snapshot();
+  const [bad, ...healthy] = s.jobs;
+  assert.equal(bad.stage, "dead");
+  assert.equal(bad.attempts, 0);
+  assert.ok(bad.amount < 0);
+  assert.ok(healthy.every((j) => j.stage === "delivered"));
+  const badEvents = s.events.filter((e) => e.job_id === bad.id);
+  assert.ok(badEvents.some((e) => e.message.startsWith("Validation failed")));
+  assert.ok(!badEvents.some((e) => /render|attempt \d/i.test(e.message)));
+  // Replaying unchanged bad data is refused; correction recovers the same ID.
+  await assert.rejects(a.replay(bad.id), /correct it first/);
+  await assert.rejects(a.correct(healthy[0].id), /Only invoices rejected/);
+  await a.correct(bad.id);
+  for (let i = 0; i < 3; i++) await a.snapshot();
+  s = await a.snapshot();
+  const fixed = s.jobs.find((j) => j.id === bad.id)!;
+  assert.equal(fixed.stage, "delivered");
+  assert.equal(fixed.amount, -bad.amount);
+  assert.equal(
+    s.events.filter(
+      (e) => e.job_id === bad.id && e.message.startsWith("delivered"),
+    ).length,
+    1,
+  );
+  assert.equal(s.jobs.length, 3);
+});
