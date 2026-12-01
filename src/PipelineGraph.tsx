@@ -1,6 +1,7 @@
 import { useState, type RefObject } from "react";
 import { type Job, type Snapshot, isRejected } from "./model";
 import { invoiceEvents } from "./evidence";
+import { frameTime } from "./history";
 import {
   currentPipelineStage,
   nodeLabel,
@@ -29,8 +30,9 @@ function StateIcon({ state }: { state: NodeState }) {
 
 export function PipelineGraph({
   headingRef,
-  snapshot,
-  selected,
+  snapshot: liveSnapshot,
+  frames,
+  selected: liveSelected,
   onSelect,
   onInspect,
   live,
@@ -38,6 +40,8 @@ export function PipelineGraph({
 }: {
   headingRef: RefObject<HTMLHeadingElement | null>;
   snapshot: Snapshot;
+  /** Recorded states, oldest first, for rewinding this view. */
+  frames: Snapshot[];
   selected?: Job;
   onSelect: (id: string) => void;
   onInspect: (id: string) => void;
@@ -45,6 +49,20 @@ export function PipelineGraph({
   stale: boolean;
 }) {
   const [motionPaused, setMotionPaused] = useState(false);
+  // null = follow the live pipeline; otherwise show a recorded frame.
+  const [rewind, setRewind] = useState<number | null>(null);
+  const frameIndex =
+    rewind === null || !frames.length
+      ? null
+      : Math.min(rewind, frames.length - 1);
+  const rewound = frameIndex !== null && frameIndex < frames.length - 1;
+  const snapshot = rewound ? frames[frameIndex!] : liveSnapshot;
+  const selected = liveSelected
+    ? snapshot.jobs.find((job) => job.id === liveSelected.id)
+    : undefined;
+  const lastFrame = frames.length - 1;
+  const goTo = (index: number) =>
+    setRewind(index >= lastFrame ? null : Math.max(0, index));
   const [focus, setFocus] = useState<{
     jobId: string;
     stage: PipelineStage;
@@ -65,7 +83,9 @@ export function PipelineGraph({
   return (
     <section
       className={
-        "panel pipeline-graph " + (motionPaused || stale ? "motion-paused" : "")
+        "panel pipeline-graph " +
+        (motionPaused || stale || rewound ? "motion-paused " : "") +
+        (rewound ? "rewound" : "")
       }
       aria-labelledby="pipeline-graph-title"
     >
@@ -163,6 +183,45 @@ export function PipelineGraph({
           })
         )}
       </div>
+      {frames.length > 1 && (
+        <div className="rewind" role="group" aria-label="Rewind this run">
+          <button
+            className="secondary"
+            disabled={frameIndex === 0}
+            onClick={() => goTo((frameIndex ?? lastFrame) - 1)}
+          >
+            ← Step back
+          </button>
+          <label className="rewind-slider">
+            <span>Rewind</span>
+            <input
+              type="range"
+              min={0}
+              max={lastFrame}
+              value={frameIndex ?? lastFrame}
+              aria-valuetext={`Checkpoint ${(frameIndex ?? lastFrame) + 1} of ${frames.length}${rewound ? "" : ", live"}`}
+              onChange={(e) => goTo(Number(e.target.value))}
+            />
+          </label>
+          <button
+            className="secondary"
+            disabled={!rewound}
+            onClick={() => goTo((frameIndex ?? lastFrame) + 1)}
+          >
+            Step forward →
+          </button>
+          <span className="rewind-status" aria-live="polite">
+            {rewound
+              ? `Checkpoint ${frameIndex! + 1} of ${frames.length} · ${frameTime(snapshot)} UTC`
+              : `Live · ${frames.length} checkpoints recorded`}
+          </span>
+          {rewound && (
+            <button className="text-button" onClick={() => setRewind(null)}>
+              Back to live
+            </button>
+          )}
+        </div>
+      )}
       {selected && (
         <div
           className="pipeline-detail"
@@ -227,11 +286,13 @@ export function PipelineGraph({
       )}
       <div className="pipeline-caption">
         <span>
-          {stale
-            ? "Connection interrupted. Animation stopped; showing the last known checkpoint."
-            : live
-              ? "Latest service snapshot. Fast stages may finish between polls."
-              : "Browser simulation · paced checkpoints so you can follow each transition."}
+          {rewound
+            ? "Rewound view. Processing, replay and the rest of the page stay live."
+            : stale
+              ? "Connection interrupted. Animation stopped; showing the last known checkpoint."
+              : live
+                ? "Latest service snapshot. Fast stages may finish between polls."
+                : "Browser simulation · paced checkpoints so you can follow each transition."}
         </span>
         <span>Pausing animation does not pause processing.</span>
       </div>

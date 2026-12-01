@@ -1639,3 +1639,46 @@ footer {
     margin-left: 0;
   }
 }
+
+/* Rewind the execution pipeline through recorded checkpoints */
+.rewind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--border);
+  background: #fafbf9;
+}
+.rewind .secondary {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.rewind-slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 220px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.rewind-slider input {
+  flex: 1;
+  accent-color: var(--green);
+}
+.rewind-status {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.pipeline-graph.rewound .pipeline-scroll {
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent 0 10px,
+    rgba(25, 43, 53, 0.025) 10px 20px
+  );
+}
+.pipeline-graph.rewound .rewind {
+  background: #fff8e6;
+}

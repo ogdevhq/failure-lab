@@ -10,6 +10,7 @@ import {
 } from "./evidence";
 import { PipelineGraph } from "./PipelineGraph";
 import { SafeguardPanel } from "./SafeguardPanel";
+import { appendFrame } from "./history";
 import "./style.css";
 
 const faults: { id: Fault; title: string; description: string }[] = [
@@ -45,7 +46,17 @@ const money = (amount: number) =>
   );
 
 function App() {
-  const [s, setS] = useState<Snapshot>({ jobs: [], events: [], fault: "none" });
+  const [s, setSnapshot] = useState<Snapshot>({
+    jobs: [],
+    events: [],
+    fault: "none",
+  });
+  // Every distinct state the UI shows is kept so the pipeline view can be rewound.
+  const [frames, setFrames] = useState<Snapshot[]>([]);
+  function setS(snapshot: Snapshot) {
+    setSnapshot(snapshot);
+    setFrames((current) => appendFrame(current, snapshot));
+  }
   const [error, setError] = useState("");
   const [connection, setConnection] = useState<"loading" | "ready" | "error">(
     "loading",
@@ -472,6 +483,7 @@ function App() {
                   onClick={() =>
                     action(async () => {
                       await adapter.reset();
+                      setFrames([]);
                       setChallengeIds([]);
                       setIsolated(false);
                       setSelectedId("");
@@ -553,6 +565,7 @@ function App() {
             <PipelineGraph
               headingRef={pipelineHeading}
               snapshot={s}
+              frames={frames}
               selected={selected}
               onSelect={setSelectedId}
               onInspect={inspect}
